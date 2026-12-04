@@ -83,6 +83,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 //Add Services
 builder.Services.AddScoped<AuthService>();
 
+builder.Services.AddSingleton<EmailValidationService>();
 
 var app = builder.Build();
 

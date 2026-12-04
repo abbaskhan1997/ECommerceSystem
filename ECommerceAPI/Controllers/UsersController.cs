@@ -16,11 +16,13 @@ public class UsersController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly EmailService _emailService;
+    private readonly EmailValidationService _emailValidationService;
 
-    public UsersController (ApplicationDbContext context,EmailService emailService)
+    public UsersController (ApplicationDbContext context,EmailService emailService, EmailValidationService emailValidationService)
     {
         _context = context;
         _emailService = emailService;
+        _emailValidationService = emailValidationService;
     }
 
     [HttpGet("profile")]
@@ -47,16 +49,44 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("profile")]
-    public IActionResult UpdateProfile (UpdateProfileRequest request)
+    public async Task<IActionResult> UpdateProfile (UpdateProfileRequest request)
     {
-        var userId = int.Parse(
-            User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         var user = _context.Users.FirstOrDefault(u => u.Id == userId);
 
         if (user == null)
         {
             return NotFound("User not found");
+        }
+
+        var emailExists = _context.Users.Any(u =>
+            u.Email.ToLower() == request.Email.ToLower() &&
+            u.Id != userId);
+
+        if (emailExists)
+        {
+            return BadRequest("Email is already registered");
+        }
+
+        if (!string.Equals(user.Email, request.Email,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var isValidDomain = await _emailValidationService
+                    .IsValidDomainAsync(request.Email);
+
+                if (!isValidDomain)
+                {
+                    return BadRequest("Invalid email domain");
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                return StatusCode(503,
+                    "Unable to verify email domain. Please try again.");
+            }
         }
 
         user.Name = request.Name;
